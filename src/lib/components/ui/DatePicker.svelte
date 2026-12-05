@@ -34,6 +34,8 @@
 
 	let open = $state(false);
 	let rootEl: HTMLDivElement | undefined = $state();
+	let triggerEl: HTMLButtonElement | undefined = $state();
+	let popoverStyle = $state('');
 	let viewYear = $state(today.getFullYear());
 	let viewMonth = $state(today.getMonth());
 	let draftDate = $state('');
@@ -75,6 +77,12 @@
 		if (open) {
 			open = false;
 			return;
+		}
+		if (triggerEl) {
+			const rect = triggerEl.getBoundingClientRect();
+			const spaceBelow = window.innerHeight - rect.bottom;
+			const top = spaceBelow >= 360 ? rect.bottom + 8 : Math.max(8, rect.top - 360);
+			popoverStyle = `top:${top}px;left:${Math.min(rect.left, window.innerWidth - 328)}px;`;
 		}
 		const parsed = parseIso(date) ?? today;
 		viewYear = parsed.getFullYear();
@@ -122,6 +130,7 @@
 	{/if}
 
 	<button
+		bind:this={triggerEl}
 		type="button"
 		aria-expanded={open}
 		onclick={openPopover}
@@ -150,7 +159,8 @@
 
 	{#if open}
 		<div
-			class="absolute left-0 z-30 mt-2 w-full min-w-[300px] bg-surface-card rounded-md border border-outline-variant/80 shadow-[0_12px_32px_-8px_rgba(15,23,42,0.12),0_4px_12px_-4px_rgba(15,23,42,0.06)] p-4"
+			style={popoverStyle}
+			class="fixed z-50 w-[320px] max-w-[calc(100vw-16px)] bg-surface-card rounded-md border border-outline-variant/80 shadow-[0_12px_32px_-8px_rgba(15,23,42,0.12),0_4px_12px_-4px_rgba(15,23,42,0.06)] p-4"
 		>
 			<div class="flex items-center justify-between mb-3">
 				<button
