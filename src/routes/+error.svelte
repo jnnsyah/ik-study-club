@@ -8,6 +8,10 @@
 			? 'Halaman yang kamu cari tidak tersedia atau sudah dipindahkan.'
 			: page.error?.message || 'Maaf, terjadi gangguan pada sistem. Silakan coba lagi.'
 	);
+	const backHref = $derived(
+		!page.data?.user ? '/login' : page.data.user.role === 'admin' ? '/admin' : '/'
+	);
+	const backLabel = $derived(!page.data?.user ? 'Kembali ke Login' : 'Kembali ke Beranda');
 </script>
 
 <svelte:head>
@@ -36,10 +40,10 @@
 
 		<div class="pt-3">
 			<a
-				href="/"
+				href={backHref}
 				class="inline-flex items-center justify-center rounded-md bg-primary hover:bg-primary-hover px-5 py-2.5 font-label text-label-lg text-on-primary whitespace-nowrap transition-colors duration-state-change"
 			>
-				Kembali ke Beranda
+				{backLabel}
 			</a>
 		</div>
 	</section>
