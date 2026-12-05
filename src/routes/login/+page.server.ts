@@ -18,9 +18,17 @@ function getHomePath(role: 'member' | 'admin'): string {
 	return role === 'admin' ? '/admin' : '/';
 }
 
-export const load: PageServerLoad = async ({ locals }) => {
+function resolveNextPath(url: URL, role: 'member' | 'admin'): string {
+	const next = url.searchParams.get('next');
+	if (next && next.startsWith('/') && !next.startsWith('//')) {
+		return next;
+	}
+	return getHomePath(role);
+}
+
+export const load: PageServerLoad = async ({ locals, url }) => {
 	if (locals.user) {
-		redirect(303, getHomePath(locals.user.role));
+		redirect(303, resolveNextPath(url, locals.user.role));
 	}
 };
 
@@ -73,6 +81,6 @@ export const actions: Actions = {
 		const { token, expiresAt } = await createSession(user.id);
 		setSessionCookie(cookies, token, expiresAt, isSecureRequest(request, url));
 
-		redirect(303, getHomePath(user.role));
+		redirect(303, resolveNextPath(url, user.role));
 	}
 };

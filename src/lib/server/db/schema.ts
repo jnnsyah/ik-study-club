@@ -73,6 +73,8 @@ export const attendances = pgTable(
 			.notNull()
 			.references(() => users.id, { onDelete: 'cascade' }),
 		method: attendanceMethodEnum('method').notNull(),
+		isExcused: boolean('is_excused').default(false).notNull(),
+		reason: text('reason'),
 		checkedInAt: timestamp('checked_in_at', { withTimezone: true }).defaultNow().notNull()
 	},
 	(table) => [uniqueIndex('attendances_session_user_idx').on(table.attendanceSessionId, table.userId)]

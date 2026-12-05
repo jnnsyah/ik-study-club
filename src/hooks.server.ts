@@ -41,7 +41,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 		if (pathname.startsWith('/api/')) {
 			return json({ error: 'Unauthorized' }, { status: 401 });
 		}
-		redirect(303, '/login');
+		const next = `${pathname}${event.url.search}`;
+		redirect(303, next && next !== '/' ? `/login?next=${encodeURIComponent(next)}` : '/login');
 	}
 
 	if (event.locals.user && pathname.startsWith('/admin') && event.locals.user.role !== 'admin') {
