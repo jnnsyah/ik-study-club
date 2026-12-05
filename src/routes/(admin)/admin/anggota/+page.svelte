@@ -1,11 +1,13 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { slide } from 'svelte/transition';
 	import {
 		Button,
 		ConfirmModal,
 		FilterPills,
 		Input,
 		Select,
+		StatusBadge,
 		toast,
 		type FilterPillItem,
 		type SelectOption
@@ -42,14 +44,15 @@
 	let confirmLoading = $state(false);
 	let actionFormEl: HTMLFormElement | undefined = $state();
 	let nimInputWrap: HTMLDivElement | undefined = $state();
+	let expandedMemberId = $state<number | null>(null);
 
 	const caCount = $derived(data.members.filter((m) => m.role === 'member').length);
 	const phCount = $derived(data.members.filter((m) => m.role === 'admin').length);
 
 	const filterItems = $derived<FilterPillItem[]>([
 		{ value: 'all', label: 'Semua' },
-		{ value: 'member', label: `CA (${caCount})` },
-		{ value: 'admin', label: `PH (${phCount})` }
+		{ value: 'member', label: `Peserta (${caCount})` },
+		{ value: 'admin', label: `Koordinator (${phCount})` }
 	]);
 
 	const prodiOptions = $derived<SelectOption[]>(
@@ -292,7 +295,7 @@
 								? 'bg-surface-card text-primary shadow-sm'
 								: 'text-on-surface-muted hover:text-on-surface'}"
 						>
-							CA
+							Peserta
 						</button>
 						<button
 							type="button"
@@ -304,7 +307,7 @@
 								? 'bg-surface-card text-primary shadow-sm'
 								: 'text-on-surface-muted hover:text-on-surface'}"
 						>
-							PH
+							Koordinator
 						</button>
 					</div>
 				</div>
@@ -340,83 +343,318 @@
 			{#each pagedMembers as member (member.id)}
 				{@const isPH = member.role === 'admin'}
 				{@const isSelf = member.id === data.currentUserId}
-				<li
-					class="px-gutter-md py-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-gutter-md hover:bg-surface/60 transition-colors duration-state-change ease-state-change"
-				>
-					<div class="flex items-center gap-3.5 min-w-0">
-						<div
-							class="w-10 h-10 rounded-full font-headline text-label-lg flex items-center justify-center shrink-0 {isPH
-								? 'bg-primary-container text-primary'
-								: 'bg-surface-subtle text-on-surface'}"
-						>
-							{getInitials(member.fullName)}
+				{@const isExpanded = expandedMemberId === member.id}
+				<li class="transition-colors duration-state-change ease-state-change">
+					<div
+						class="px-gutter-md py-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-gutter-md hover:bg-surface/60"
+					>
+						<div class="flex items-center gap-3.5 min-w-0">
+							<div
+								class="w-10 h-10 rounded-full font-headline text-label-lg flex items-center justify-center shrink-0 {isPH
+									? 'bg-primary-container text-primary'
+									: 'bg-surface-subtle text-on-surface'}"
+							>
+								{getInitials(member.fullName)}
+							</div>
+							<div class="min-w-0">
+								<p class="font-label text-label-lg text-on-surface leading-snug truncate">
+									{member.fullName}
+									{#if isSelf}
+										<span class="font-body text-label-sm text-primary ml-1">(Anda)</span>
+									{/if}
+								</p>
+								<p class="font-mono text-mono-sm text-on-surface-muted tabular-nums truncate">
+									{member.nim}
+								</p>
+							</div>
 						</div>
-						<div class="min-w-0">
-							<p class="font-label text-label-lg text-on-surface leading-snug truncate">
-								{member.fullName}
-								{#if isSelf}
-									<span class="font-body text-label-sm text-primary ml-1">(Anda)</span>
+
+						<div class="flex flex-wrap items-center gap-2.5 ml-auto">
+							{#if !isPH}
+								<div class="hidden md:flex items-center gap-1.5">
+									{#if member.pendingApprovalCount > 0}
+										<span
+											title="Task menunggu persetujuan Koordinator"
+											class="inline-flex items-center gap-1 rounded-full bg-warning-container px-2.5 py-0.5 font-label text-label-sm text-on-warning-container tabular-nums"
+										>
+											<span class="w-1.5 h-1.5 rounded-full bg-warning" aria-hidden="true"></span>
+											{member.pendingApprovalCount} Perlu Acc
+										</span>
+									{/if}
+									<span
+										title="Kehadiran"
+										class="inline-flex items-center gap-1 rounded-full bg-surface border border-outline-variant/60 px-2.5 py-0.5 font-mono text-mono-sm text-on-surface-muted tabular-nums"
+									>
+										<span class="material-symbols-outlined text-[14px] text-success" aria-hidden="true">
+											event_available
+										</span>
+										{member.attendedCount}/{member.totalMeetings}
+									</span>
+									<span
+										title="Kelulusan Task"
+										class="inline-flex items-center gap-1 rounded-full bg-surface border border-outline-variant/60 px-2.5 py-0.5 font-mono text-mono-sm text-on-surface-muted tabular-nums"
+									>
+										<span class="material-symbols-outlined text-[14px] text-primary" aria-hidden="true">
+											task_alt
+										</span>
+										{member.completedTasksCount}/{member.totalTasks}
+									</span>
+								</div>
+							{/if}
+
+							<span
+								class="inline-flex items-center rounded-full bg-surface border border-outline-variant/60 px-2.5 py-0.5 font-label text-label-sm text-on-surface-muted"
+							>
+								{member.prodi}
+							</span>
+
+							<span
+								class="inline-flex items-center rounded-full px-2.5 py-0.5 font-label text-label-sm {isPH
+									? 'bg-primary text-on-primary'
+									: 'bg-surface border border-outline-variant/60 text-on-surface-muted'}"
+							>
+								{isPH ? 'Koordinator' : 'Peserta'}
+							</span>
+
+							<div class="flex items-center gap-0.5 pl-2 border-l border-outline-variant/40">
+								{#if !isPH}
+									<button
+										type="button"
+										aria-expanded={isExpanded}
+										aria-label="Detail progres dan unlock"
+										title="Progres & Unlock"
+										onclick={() => (expandedMemberId = isExpanded ? null : member.id)}
+										class="p-1.5 rounded transition-colors duration-state-change ease-state-change cursor-pointer {isExpanded
+											? 'bg-primary-container text-primary'
+											: 'text-on-surface-muted hover:text-primary hover:bg-surface-subtle'}"
+									>
+										<span class="material-symbols-outlined text-[18px]" aria-hidden="true">
+											{isExpanded ? 'expand_less' : 'tune'}
+										</span>
+									</button>
 								{/if}
-							</p>
-							<p class="font-mono text-mono-sm text-on-surface-muted tabular-nums truncate">
-								{member.nim}
-							</p>
+								<button
+									type="button"
+									aria-label="Edit anggota"
+									title="Edit"
+									onclick={() => openEditForm(member)}
+									class="p-1.5 rounded text-on-surface-muted hover:text-primary hover:bg-surface-subtle transition-colors duration-state-change ease-state-change cursor-pointer"
+								>
+									<span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit</span>
+								</button>
+								<button
+									type="button"
+									aria-label="Reset password"
+									title="Reset Password"
+									onclick={() => openConfirm('resetPassword', member)}
+									class="p-1.5 rounded text-on-surface-muted hover:text-primary hover:bg-surface-subtle transition-colors duration-state-change ease-state-change cursor-pointer"
+								>
+									<span class="material-symbols-outlined text-[18px]" aria-hidden="true">
+										lock_reset
+									</span>
+								</button>
+								<button
+									type="button"
+									aria-label="Hapus anggota"
+									title={isSelf ? 'Tidak dapat menghapus akun sendiri' : 'Hapus'}
+									disabled={isSelf}
+									onclick={() => openConfirm('delete', member)}
+									class="p-1.5 rounded text-on-surface-muted hover:text-error hover:bg-error-container transition-colors duration-state-change ease-state-change cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-on-surface-muted"
+								>
+									<span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
+								</button>
+							</div>
 						</div>
 					</div>
 
-					<div class="flex items-center gap-3 ml-auto">
-						<span
-							class="inline-flex items-center rounded-full bg-surface border border-outline-variant/60 px-2.5 py-0.5 font-label text-label-sm text-on-surface-muted"
+					{#if isExpanded && !isPH}
+						<div
+							transition:slide={{ duration: 180 }}
+							class="bg-surface/70 border-t border-outline-variant/40 px-gutter-md py-3 flex flex-col gap-2"
 						>
-							{member.prodi}
-						</span>
-
-						<span
-							class="inline-flex items-center rounded-full px-2.5 py-0.5 font-label text-label-sm {isPH
-								? 'bg-primary text-on-primary'
-								: 'bg-surface border border-outline-variant/60 text-on-surface-muted'}"
-						>
-							{isPH ? 'PH' : 'CA'}
-						</span>
-
-						<span class="inline-flex items-center gap-1.5 font-label text-label-sm text-on-success-container">
-							<span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
-							<span>Aktif</span>
-						</span>
-
-						<div class="flex items-center gap-0.5 pl-2 border-l border-outline-variant/40">
-							<button
-								type="button"
-								aria-label="Edit anggota"
-								title="Edit"
-								onclick={() => openEditForm(member)}
-								class="p-1.5 rounded text-on-surface-muted hover:text-primary hover:bg-surface-subtle transition-colors duration-state-change ease-state-change cursor-pointer"
-							>
-								<span class="material-symbols-outlined text-[18px]" aria-hidden="true">edit</span>
-							</button>
-							<button
-								type="button"
-								aria-label="Reset password"
-								title="Reset Password"
-								onclick={() => openConfirm('resetPassword', member)}
-								class="p-1.5 rounded text-on-surface-muted hover:text-primary hover:bg-surface-subtle transition-colors duration-state-change ease-state-change cursor-pointer"
-							>
-								<span class="material-symbols-outlined text-[18px]" aria-hidden="true">
-									lock_reset
+							<div class="flex items-center justify-between gap-2">
+								<p class="font-label text-label-sm font-semibold text-on-surface">
+									Progres &amp; Akses Pertemuan
+								</p>
+								<span class="font-mono text-mono-sm text-on-surface-muted tabular-nums">
+									Hadir {member.attendedCount}/{member.totalMeetings} • Task {member.completedTasksCount}/{member.totalTasks}
 								</span>
-							</button>
-							<button
-								type="button"
-								aria-label="Hapus anggota"
-								title={isSelf ? 'Tidak dapat menghapus akun sendiri' : 'Hapus'}
-								disabled={isSelf}
-								onclick={() => openConfirm('delete', member)}
-								class="p-1.5 rounded text-on-surface-muted hover:text-error hover:bg-error-container transition-colors duration-state-change ease-state-change cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-on-surface-muted"
-							>
-								<span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete</span>
-							</button>
+							</div>
+
+							<div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+								{#each member.meetingProgress as mp (mp.meetingId)}
+									<div
+										class="rounded-DEFAULT border border-outline-variant/50 bg-surface-card/70 px-3 py-2.5 flex flex-col gap-2"
+									>
+										<div class="flex items-center justify-between gap-2">
+											<div class="min-w-0">
+												<p class="font-label text-label-sm font-semibold text-on-surface truncate">
+													Pertemuan {mp.meetingNumber}: {mp.title}
+												</p>
+											</div>
+
+											<div class="flex items-center gap-1.5 shrink-0">
+												{#if mp.attendanceStatus === 'hadir'}
+													<StatusBadge variant="success">Hadir</StatusBadge>
+												{:else if mp.attendanceStatus === 'izin'}
+													<StatusBadge variant="warning">Izin</StatusBadge>
+												{:else if mp.attendanceStatus === 'alpha'}
+													<StatusBadge variant="error">Alpha</StatusBadge>
+												{:else}
+													<StatusBadge variant="neutral">Belum</StatusBadge>
+												{/if}
+											</div>
+										</div>
+
+										<div class="flex items-center justify-between gap-2 pt-1 border-t border-outline-variant/30">
+											<span class="font-mono text-mono-sm text-on-surface-muted tabular-nums">
+												Task {mp.completedTasks}/{mp.totalTasks}
+											</span>
+
+											<div class="flex items-center gap-2">
+												{#if mp.hasOverride}
+													<form
+														method="POST"
+														action="?/toggleOverride"
+														use:enhance={() => {
+															return async ({ result, update }) => {
+																await update();
+																if (result.type === 'success') {
+																	toast.success('Override manual dicabut.');
+																}
+															};
+														}}
+													>
+														<input type="hidden" name="userId" value={member.id} />
+														<input type="hidden" name="meetingId" value={mp.meetingId} />
+														<input type="hidden" name="unlock" value="false" />
+														<button
+															type="submit"
+															class="inline-flex items-center gap-1 rounded-full bg-warning-container px-2.5 py-0.5 font-label text-label-sm text-on-warning-container hover:opacity-85 transition-opacity cursor-pointer"
+														>
+															<span class="material-symbols-outlined text-[13px]" aria-hidden="true">
+																lock_open
+															</span>
+															<span>Cabut Override</span>
+														</button>
+													</form>
+												{:else if !mp.isUnlocked}
+													<form
+														method="POST"
+														action="?/toggleOverride"
+														use:enhance={() => {
+															return async ({ result, update }) => {
+																await update();
+																if (result.type === 'success') {
+																	toast.success(`Pertemuan ${mp.meetingNumber} dibuka manual.`);
+																}
+															};
+														}}
+													>
+														<input type="hidden" name="userId" value={member.id} />
+														<input type="hidden" name="meetingId" value={mp.meetingId} />
+														<input type="hidden" name="unlock" value="true" />
+														<button
+															type="submit"
+															class="inline-flex items-center gap-1 rounded-full bg-primary-container px-2.5 py-0.5 font-label text-label-sm text-primary hover:bg-primary hover:text-on-primary transition-colors cursor-pointer"
+														>
+															<span class="material-symbols-outlined text-[13px]" aria-hidden="true">
+																lock_open
+															</span>
+															<span>Buka Kunci</span>
+														</button>
+													</form>
+												{:else}
+													<span class="inline-flex items-center gap-1 font-label text-label-sm text-on-success-container">
+														<span class="material-symbols-outlined text-[14px]" aria-hidden="true">
+															lock_open
+														</span>
+														<span>Terbuka</span>
+													</span>
+												{/if}
+											</div>
+										</div>
+
+										{#if mp.tasks.length > 0}
+											<div class="flex flex-col gap-1.5 pt-1 border-t border-outline-variant/25">
+												{#each mp.tasks as t (t.id)}
+													<div class="flex items-center justify-between gap-2 text-[12px]">
+														<div class="flex items-center gap-1.5 min-w-0">
+															<span
+																class="w-1.5 h-1.5 rounded-full shrink-0 {t.status === 'completed'
+																	? 'bg-success'
+																	: t.status === 'on_progress'
+																		? 'bg-warning'
+																		: 'bg-outline'}"
+																aria-hidden="true"
+															></span>
+															<span class="font-body text-on-surface truncate">{t.title}</span>
+															{#if t.submissionUrl}
+																<a
+																	href={t.submissionUrl}
+																	target="_blank"
+																	rel="noopener noreferrer"
+																	title="Buka link bukti"
+																	aria-label="Buka link bukti {t.title}"
+																	class="text-primary hover:opacity-80 shrink-0 inline-flex items-center"
+																>
+																	<span class="material-symbols-outlined text-[14px]" aria-hidden="true">
+																		open_in_new
+																	</span>
+																</a>
+															{/if}
+														</div>
+
+														{#if t.requiresUrl}
+															<form
+																method="POST"
+																action="?/toggleTaskApproval"
+																use:enhance={() => {
+																	return async ({ result, update }) => {
+																		await update();
+																		if (result.type === 'success') {
+																			toast.success(
+																				(result.data as { message?: string } | undefined)?.message ??
+																					'Status Acc diperbarui.'
+																			);
+																		}
+																	};
+																}}
+																class="shrink-0"
+															>
+																<input type="hidden" name="userId" value={member.id} />
+																<input type="hidden" name="taskId" value={t.id} />
+																<input type="hidden" name="approve" value={String(!t.isApproved)} />
+																<button
+																	type="submit"
+																	class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-label text-[11px] transition-colors cursor-pointer {t.isApproved
+																		? 'bg-success-container text-on-success-container hover:opacity-85'
+																		: 'bg-surface border border-outline-variant/70 text-on-surface-muted hover:border-primary hover:text-primary'}"
+																>
+																	<span class="material-symbols-outlined text-[13px]" aria-hidden="true">
+																		{t.isApproved ? 'verified' : 'check'}
+																	</span>
+																	<span>{t.isApproved ? 'Acc' : 'Setujui'}</span>
+																</button>
+															</form>
+														{:else}
+															<span class="font-label text-[11px] text-on-surface-muted shrink-0">
+																{t.status === 'completed'
+																	? 'Selesai'
+																	: t.status === 'on_progress'
+																		? 'On-Progress'
+																		: 'Belum'}
+															</span>
+														{/if}
+													</div>
+												{/each}
+											</div>
+										{/if}
+									</div>
+								{/each}
+							</div>
 						</div>
-					</div>
+					{/if}
 				</li>
 			{/each}
 		</ul>

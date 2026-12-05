@@ -15,7 +15,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 		return json({ error: 'Unauthorized' }, { status: 401 });
 	}
 	if (locals.user.role !== 'member') {
-		return json({ error: 'Hanya akun peserta (CA) yang dapat melakukan presensi.' }, { status: 403 });
+		return json({ error: 'Hanya akun Peserta yang dapat melakukan presensi.' }, { status: 403 });
 	}
 
 	let body: unknown;

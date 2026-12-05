@@ -83,7 +83,7 @@
 						Tidak Ada Sesi Presensi Aktif
 					</h1>
 					<p class="font-body text-body-sm text-on-surface-muted">
-						Tunggu pengurus (PH) membuka sesi presensi untuk pertemuan hari ini.
+						Tunggu Koordinator membuka sesi presensi untuk pertemuan hari ini.
 					</p>
 					<a
 						href="/"

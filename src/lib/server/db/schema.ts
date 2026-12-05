@@ -103,6 +103,7 @@ export const taskSubmissions = pgTable(
 			.references(() => users.id, { onDelete: 'cascade' }),
 		status: taskStatusEnum('status').default('pending').notNull(),
 		submissionUrl: text('submission_url'),
+		isApproved: boolean('is_approved').default(false).notNull(),
 		updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull()
 	},
 	(table) => [uniqueIndex('task_submissions_task_user_idx').on(table.taskId, table.userId)]

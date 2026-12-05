@@ -13,10 +13,7 @@
 
 	const GREETINGS = [
 		{ text: 'Semoga harimu menyenangkan!', dir: 'ltr' as const },
-		{ text: 'Have a nice day!', dir: 'ltr' as const },
-		{ text: 'Muga-muga dinamu nyenengake!', dir: 'ltr' as const },
-		{ text: 'أتمنى لك يوماً سعيداً!', dir: 'rtl' as const },
-		{ text: '素敵な一日を！', dir: 'ltr' as const }
+		{ text: 'Have a nice day!', dir: 'ltr' as const }
 	];
 
 	let greetingIdx = $state(0);
@@ -80,8 +77,8 @@
 	function selectTaskStatus(task: Task, nextStatus: 'pending' | 'on_progress' | 'completed') {
 		openStatusTaskId = null;
 		if (nextStatus === task.status) return;
-		if (task.requiresUrl && nextStatus === 'completed' && !getUrlValue(task).trim()) {
-			toast.error('Isi dan simpan link bukti terlebih dahulu sebelum menandai Selesai.');
+		if (task.requiresUrl && nextStatus === 'completed') {
+			toast.error('Tugas dengan link bukti hanya dapat diselesaikan oleh Koordinator.');
 			return;
 		}
 		const formEl = statusMenuForms[task.id];
@@ -438,7 +435,7 @@
 												Task Pertemuan {meeting.meetingNumber}
 											</h3>
 											<p class="font-body text-body-sm text-on-surface-muted text-pretty">
-												Selesaikan semua task Pertemuan {meeting.meetingNumber - 1} untuk membuka akses task ini
+												Task akan terbuka saat Pertemuan {meeting.meetingNumber} dimulai
 											</p>
 										</div>
 										<span
@@ -479,9 +476,25 @@
 																	? 'pending'
 																	: 'radio_button_unchecked'}
 														</span>
-														<span class="font-body text-body-sm text-on-surface leading-snug">
-															{task.title}
-														</span>
+														<div class="min-w-0 flex flex-col gap-0.5">
+															<span class="font-body text-body-sm text-on-surface leading-snug">
+																{task.title}
+															</span>
+															{#if task.requiresUrl}
+																{#if task.isApproved}
+																	<span class="inline-flex items-center gap-1 font-label text-[11px] text-success">
+																		<span class="material-symbols-outlined text-[13px]" aria-hidden="true">
+																			verified
+																		</span>
+																		<span>Disetujui</span>
+																	</span>
+																{:else if task.submissionUrl}
+																	<span class="font-label text-[11px] text-on-surface-muted">
+																		Menunggu Persetujuan
+																	</span>
+																{/if}
+															{/if}
+														</div>
 													</div>
 
 													<div class="relative shrink-0">
@@ -513,60 +526,68 @@
 															/>
 														</form>
 
-														<button
-															type="button"
-															aria-expanded={openStatusTaskId === task.id}
-															aria-haspopup="listbox"
-															onclick={(e) => {
-																e.stopPropagation();
-																openStatusTaskId =
-																	openStatusTaskId === task.id ? null : task.id;
-															}}
-															class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-label text-label-sm transition-colors cursor-pointer {isCompleted
-																? 'bg-success-container text-on-success-container'
-																: isProgress
-																	? 'bg-warning-container text-on-warning-container'
-																	: 'bg-surface-card border border-outline-variant text-on-surface-muted hover:text-on-surface'}"
-														>
-															<span>
-																{isCompleted
-																	? 'Selesai'
-																	: isProgress
-																		? 'On-Progress'
-																		: 'Belum'}
-															</span>
-															<span class="material-symbols-outlined text-[14px]" aria-hidden="true">
-																expand_more
-															</span>
-														</button>
-
-														{#if openStatusTaskId === task.id}
-															<div
-																role="listbox"
-																aria-label="Pilih status task"
-																onclick={(e) => e.stopPropagation()}
-																onkeydown={(e) => {
-																	if (e.key === 'Escape') openStatusTaskId = null;
-																}}
-																tabindex="-1"
-																class="absolute right-0 z-30 mt-1.5 w-36 bg-surface-card rounded-md border border-outline-variant/80 shadow-[0_10px_25px_-5px_rgba(15,23,42,0.12)] p-1 flex flex-col gap-0.5"
+														{#if task.requiresUrl && isCompleted}
+															<span
+																class="inline-flex items-center gap-1 rounded-full bg-success-container px-2.5 py-1 font-label text-label-sm text-on-success-container"
 															>
-																{#each TASK_STATUS_OPTIONS as opt (opt.value)}
-																	<button
-																		type="button"
-																		role="option"
-																		aria-selected={task.status === opt.value}
-																		onclick={() => selectTaskStatus(task, opt.value)}
-																		class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded font-label text-label-sm text-left cursor-pointer transition-colors {task.status ===
-																		opt.value
-																			? 'bg-primary-container text-primary'
-																			: 'text-on-surface hover:bg-surface'}"
-																	>
-																		<span class="w-2 h-2 rounded-full shrink-0 {opt.dotClass}"></span>
-																		<span>{opt.label}</span>
-																	</button>
-																{/each}
-															</div>
+																<span>Selesai</span>
+															</span>
+														{:else}
+															<button
+																type="button"
+																aria-expanded={openStatusTaskId === task.id}
+																aria-haspopup="listbox"
+																onclick={(e) => {
+																	e.stopPropagation();
+																	openStatusTaskId =
+																		openStatusTaskId === task.id ? null : task.id;
+																}}
+																class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-label text-label-sm transition-colors cursor-pointer {isCompleted
+																	? 'bg-success-container text-on-success-container'
+																	: isProgress
+																		? 'bg-warning-container text-on-warning-container'
+																		: 'bg-surface-card border border-outline-variant text-on-surface-muted hover:text-on-surface'}"
+															>
+																<span>
+																	{isCompleted
+																		? 'Selesai'
+																		: isProgress
+																			? 'On-Progress'
+																			: 'Belum'}
+																</span>
+																<span class="material-symbols-outlined text-[14px]" aria-hidden="true">
+																	expand_more
+																</span>
+															</button>
+
+															{#if openStatusTaskId === task.id}
+																<div
+																	role="listbox"
+																	aria-label="Pilih status task"
+																	onclick={(e) => e.stopPropagation()}
+																	onkeydown={(e) => {
+																		if (e.key === 'Escape') openStatusTaskId = null;
+																	}}
+																	tabindex="-1"
+																	class="absolute right-0 z-30 mt-1.5 w-36 bg-surface-card rounded-md border border-outline-variant/80 shadow-[0_10px_25px_-5px_rgba(15,23,42,0.12)] p-1 flex flex-col gap-0.5"
+																>
+																	{#each TASK_STATUS_OPTIONS.filter((o) => !task.requiresUrl || o.value !== 'completed') as opt (opt.value)}
+																		<button
+																			type="button"
+																			role="option"
+																			aria-selected={task.status === opt.value}
+																			onclick={() => selectTaskStatus(task, opt.value)}
+																			class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded font-label text-label-sm text-left cursor-pointer transition-colors {task.status ===
+																			opt.value
+																				? 'bg-primary-container text-primary'
+																				: 'text-on-surface hover:bg-surface'}"
+																		>
+																			<span class="w-2 h-2 rounded-full shrink-0 {opt.dotClass}"></span>
+																			<span>{opt.label}</span>
+																		</button>
+																	{/each}
+																</div>
+															{/if}
 														{/if}
 													</div>
 												</div>

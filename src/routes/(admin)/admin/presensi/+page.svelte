@@ -353,7 +353,7 @@
 						class="px-gutter-lg py-gutter-md border-b border-outline-variant/40 flex flex-wrap items-center justify-between gap-gutter-md shrink-0"
 					>
 						<h2 class="font-headline text-title-md font-bold text-on-surface">
-							Daftar Presensi Peserta ({attendees.length} CA)
+							Daftar Presensi Peserta ({attendees.length})
 						</h2>
 
 						<div class="relative flex items-center w-60">

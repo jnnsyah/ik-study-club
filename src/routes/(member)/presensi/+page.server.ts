@@ -37,7 +37,7 @@ export const load: PageServerLoad = async ({ url, locals }) => {
 		if (locals.user.role !== 'member') {
 			checkInResult = {
 				ok: false,
-				message: 'Akun pengurus (PH) tidak memerlukan presensi peserta.'
+				message: 'Akun Koordinator tidak memerlukan presensi peserta.'
 			};
 		} else {
 			const parsed = parseAttendancePayload(rawCode, Number(rawMeeting));
@@ -66,7 +66,7 @@ export const actions: Actions = {
 	submit: async ({ request, locals }) => {
 		if (!locals.user) return fail(401, { message: 'Silakan login terlebih dahulu.' });
 		if (locals.user.role !== 'member') {
-			return fail(403, { message: 'Hanya akun peserta (CA) yang dapat melakukan presensi.' });
+			return fail(403, { message: 'Hanya akun Peserta yang dapat melakukan presensi.' });
 		}
 
 		const fd = await request.formData();

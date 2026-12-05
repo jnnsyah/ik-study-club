@@ -11,6 +11,7 @@ import {
 	tasks,
 	taskSubmissions
 } from '#lib/server/db/schema.ts';
+import { resolveEffectiveMeetingStatus } from '#lib/server/meeting-status.ts';
 import { computeUnlockedMeetingIds, getUserUnlockedMeetingIds } from '#lib/server/unlock.ts';
 
 const updateTaskSchema = z.object({
@@ -42,8 +43,13 @@ export const load: PageServerLoad = async ({ locals }) => {
 			db.select().from(meetingOverrides).where(eq(meetingOverrides.userId, userId))
 		]);
 
+	const normalizedMeetings = allMeetings.map((m) => ({
+		...m,
+		status: resolveEffectiveMeetingStatus(m.scheduleText, m.status)
+	}));
+
 	const unlockedIds = computeUnlockedMeetingIds(
-		allMeetings,
+		normalizedMeetings,
 		allTasks,
 		userSubmissions,
 		new Set(userOverrides.map((o) => o.meetingId))
@@ -53,7 +59,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const sessionByMeeting = new Map(allSessions.map((s) => [s.meetingId, s]));
 	const attendanceBySession = new Map(userAttendances.map((a) => [a.attendanceSessionId, a]));
 
-	const enrichedMeetings = allMeetings.map((m) => {
+	const enrichedMeetings = normalizedMeetings.map((m) => {
 		const session = sessionByMeeting.get(m.id);
 		const att = session ? attendanceBySession.get(session.id) : undefined;
 		const meetingTasks = allTasks
@@ -66,7 +72,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 					requiresUrl: t.requiresUrl,
 					urlPlaceholder: t.urlPlaceholder,
 					status: sub?.status ?? 'pending',
-					submissionUrl: sub?.submissionUrl ?? ''
+					submissionUrl: sub?.submissionUrl ?? '',
+					isApproved: sub?.isApproved ?? false
 				};
 			});
 
@@ -135,9 +142,9 @@ export const actions: Actions = {
 			});
 		}
 
-		if (task.requiresUrl && parsed.data.status === 'completed' && !parsed.data.submissionUrl) {
-			return fail(400, {
-				message: 'Link bukti wajib diisi sebelum menandai Selesai.'
+		if (task.requiresUrl && parsed.data.status === 'completed') {
+			return fail(403, {
+				message: 'Tugas dengan link bukti hanya dapat ditandai Selesai oleh Koordinator.'
 			});
 		}
 
@@ -148,6 +155,7 @@ export const actions: Actions = {
 				userId: locals.user.id,
 				status: parsed.data.status,
 				submissionUrl: parsed.data.submissionUrl,
+				isApproved: false,
 				updatedAt: new Date()
 			})
 			.onConflictDoUpdate({
@@ -155,6 +163,7 @@ export const actions: Actions = {
 				set: {
 					status: parsed.data.status,
 					submissionUrl: parsed.data.submissionUrl,
+					isApproved: false,
 					updatedAt: new Date()
 				}
 			});

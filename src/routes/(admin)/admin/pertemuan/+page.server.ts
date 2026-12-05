@@ -68,8 +68,8 @@ function computeMeetingStatus(
 	return 'active';
 }
 
-function todayWibIso(): string {
-	const wib = new Date(Date.now() + 7 * 60 * 60 * 1000);
+function nextWeekWibIso(): string {
+	const wib = new Date(Date.now() + 7 * 60 * 60 * 1000 + 7 * 24 * 60 * 60 * 1000);
 	return wib.toISOString().slice(0, 10);
 }
 
@@ -113,7 +113,7 @@ export const actions: Actions = {
 
 		const [row] = await db.select({ maxNum: max(meetings.meetingNumber) }).from(meetings);
 		const nextNumber = (row?.maxNum ?? 0) + 1;
-		const defaultDate = todayWibIso();
+		const defaultDate = nextWeekWibIso();
 		const scheduleText = formatScheduleText(defaultDate, '15:00', '17:00');
 		const status = computeMeetingStatus(defaultDate, '15:00', '17:00');
 

@@ -4,7 +4,17 @@ import { z } from 'zod';
 import type { Actions, PageServerLoad } from './$types';
 import { hashPassword } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
-import { users } from '#lib/server/db/schema.ts';
+import {
+	attendances,
+	attendanceSessions,
+	meetingOverrides,
+	meetings,
+	tasks,
+	taskSubmissions,
+	users
+} from '#lib/server/db/schema.ts';
+import { resolveEffectiveMeetingStatus } from '#lib/server/meeting-status.ts';
+import { computeUnlockedMeetingIds } from '#lib/server/unlock.ts';
 
 const DEFAULT_MEMBER_PASSWORD = 'peserta12345';
 
@@ -52,18 +62,120 @@ async function findConflict(nim: string, email: string | null, excludeId?: numbe
 }
 
 export const load: PageServerLoad = async ({ locals }) => {
-	const members = await db
-		.select({
-			id: users.id,
-			nim: users.nim,
-			email: users.email,
-			fullName: users.fullName,
-			prodi: users.prodi,
-			role: users.role,
-			createdAt: users.createdAt
-		})
-		.from(users)
-		.orderBy(desc(users.role), asc(users.fullName));
+	const [
+		rawMembers,
+		rawMeetings,
+		allTasks,
+		allSubmissions,
+		allSessions,
+		allAttendances,
+		allOverrides
+	] = await Promise.all([
+		db
+			.select({
+				id: users.id,
+				nim: users.nim,
+				email: users.email,
+				fullName: users.fullName,
+				prodi: users.prodi,
+				role: users.role,
+				createdAt: users.createdAt
+			})
+			.from(users)
+			.orderBy(desc(users.role), asc(users.fullName)),
+		db.select().from(meetings).orderBy(asc(meetings.meetingNumber)),
+		db.select().from(tasks).orderBy(asc(tasks.orderIndex), asc(tasks.id)),
+		db.select().from(taskSubmissions),
+		db.select().from(attendanceSessions),
+		db.select().from(attendances),
+		db.select().from(meetingOverrides)
+	]);
+
+	const normalizedMeetings = rawMeetings.map((m) => ({
+		...m,
+		status: resolveEffectiveMeetingStatus(m.scheduleText, m.status)
+	}));
+
+	const sessionByMeeting = new Map(allSessions.map((s) => [s.meetingId, s]));
+	const totalMeetings = normalizedMeetings.length;
+	const totalTasks = allTasks.length;
+
+	const members = rawMembers.map((member) => {
+		const memberSubs = allSubmissions.filter((s) => s.userId === member.id);
+		const subByTask = new Map(memberSubs.map((s) => [s.taskId, s]));
+		const memberAtts = allAttendances.filter((a) => a.userId === member.id);
+		const attBySession = new Map(memberAtts.map((a) => [a.attendanceSessionId, a]));
+		const memberOverrides = new Set(
+			allOverrides.filter((o) => o.userId === member.id).map((o) => o.meetingId)
+		);
+
+		const unlockedIds = computeUnlockedMeetingIds(
+			normalizedMeetings,
+			allTasks,
+			memberSubs,
+			memberOverrides
+		);
+
+		let attendedCount = 0;
+		let completedTasksCount = 0;
+		let pendingApprovalCount = 0;
+
+		const meetingProgress = normalizedMeetings.map((m) => {
+			const session = sessionByMeeting.get(m.id);
+			const att = session ? attBySession.get(session.id) : undefined;
+			const attendanceStatus = att
+				? att.isExcused
+					? ('izin' as const)
+					: ('hadir' as const)
+				: m.status === 'completed'
+					? ('alpha' as const)
+					: ('belum' as const);
+
+			if (attendanceStatus === 'hadir') attendedCount += 1;
+
+			const mTasks = allTasks
+				.filter((t) => t.meetingId === m.id)
+				.map((t) => {
+					const sub = subByTask.get(t.id);
+					const status = sub?.status ?? 'pending';
+					const submissionUrl = sub?.submissionUrl ?? null;
+					const isApproved = sub?.isApproved ?? false;
+					if (status === 'completed') completedTasksCount += 1;
+					if (t.requiresUrl && submissionUrl && !isApproved) pendingApprovalCount += 1;
+					return {
+						id: t.id,
+						title: t.title,
+						requiresUrl: t.requiresUrl,
+						status,
+						submissionUrl,
+						isApproved
+					};
+				});
+
+			return {
+				meetingId: m.id,
+				meetingNumber: m.meetingNumber,
+				title: m.title,
+				status: m.status,
+				attendanceStatus,
+				isUnlocked: unlockedIds.has(m.id),
+				hasOverride: memberOverrides.has(m.id),
+				completedTasks: mTasks.filter((t) => t.status === 'completed').length,
+				totalTasks: mTasks.length,
+				tasks: mTasks
+			};
+		});
+
+		return {
+			...member,
+			attendedCount,
+			totalMeetings,
+			completedTasksCount,
+			totalTasks,
+			pendingApprovalCount,
+			meetingProgress
+		};
+	});
 
 	return {
 		members,
@@ -150,7 +262,7 @@ export const actions: Actions = {
 		if (idParsed.data === locals.user.id && parsed.data.role !== 'admin') {
 			return fail(400, {
 				action: 'update',
-				message: 'Tidak dapat mengubah role akun sendiri menjadi CA.'
+				message: 'Tidak dapat mengubah role akun sendiri menjadi Peserta.'
 			});
 		}
 
@@ -243,6 +355,95 @@ export const actions: Actions = {
 			success: true,
 			action: 'delete',
 			message: 'Anggota berhasil dihapus.'
+		};
+	},
+
+	toggleOverride: async ({ request, locals }) => {
+		if (!locals.user || locals.user.role !== 'admin') {
+			return fail(403, { action: 'toggleOverride', message: 'Akses ditolak.' });
+		}
+
+		const fd = await request.formData();
+		const userId = idSchema.safeParse(fd.get('userId'));
+		const meetingId = idSchema.safeParse(fd.get('meetingId'));
+		const unlock = fd.get('unlock') === 'true';
+
+		if (!userId.success || !meetingId.success) {
+			return fail(400, { action: 'toggleOverride', message: 'Parameter tidak valid.' });
+		}
+
+		if (unlock) {
+			await db
+				.insert(meetingOverrides)
+				.values({
+					userId: userId.data,
+					meetingId: meetingId.data,
+					unlockedBy: locals.user.id,
+					reason: 'Manual unlock oleh Koordinator'
+				})
+				.onConflictDoNothing();
+		} else {
+			await db
+				.delete(meetingOverrides)
+				.where(
+					and(
+						eq(meetingOverrides.userId, userId.data),
+						eq(meetingOverrides.meetingId, meetingId.data)
+					)
+				);
+		}
+
+		return {
+			success: true,
+			action: 'toggleOverride',
+			message: unlock ? 'Akses task pertemuan dibuka manual.' : 'Override manual dicabut.'
+		};
+	},
+
+	toggleTaskApproval: async ({ request, locals }) => {
+		if (!locals.user || locals.user.role !== 'admin') {
+			return fail(403, { action: 'toggleTaskApproval', message: 'Akses ditolak.' });
+		}
+
+		const fd = await request.formData();
+		const userId = idSchema.safeParse(fd.get('userId'));
+		const taskId = idSchema.safeParse(fd.get('taskId'));
+		const approve = fd.get('approve') === 'true';
+
+		if (!userId.success || !taskId.success) {
+			return fail(400, { action: 'toggleTaskApproval', message: 'Parameter tidak valid.' });
+		}
+
+		if (approve) {
+			await db
+				.insert(taskSubmissions)
+				.values({
+					taskId: taskId.data,
+					userId: userId.data,
+					status: 'completed',
+					isApproved: true,
+					updatedAt: new Date()
+				})
+				.onConflictDoUpdate({
+					target: [taskSubmissions.taskId, taskSubmissions.userId],
+					set: { status: 'completed', isApproved: true, updatedAt: new Date() }
+				});
+		} else {
+			await db
+				.update(taskSubmissions)
+				.set({ status: 'on_progress', isApproved: false, updatedAt: new Date() })
+				.where(
+					and(
+						eq(taskSubmissions.taskId, taskId.data),
+						eq(taskSubmissions.userId, userId.data)
+					)
+				);
+		}
+
+		return {
+			success: true,
+			action: 'toggleTaskApproval',
+			message: approve ? 'Task disetujui (Acc).' : 'Persetujuan task dibatalkan.'
 		};
 	}
 };

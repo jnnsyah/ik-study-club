@@ -113,7 +113,7 @@
 				>
 					{userInitial}
 				</span>
-				<span class="dock-label">{shortName} (PH)</span>
+				<span class="dock-label">{shortName} (Koordinator)</span>
 			</div>
 
 			<form method="POST" action="/logout" class="flex">

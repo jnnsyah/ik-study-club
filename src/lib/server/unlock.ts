@@ -1,30 +1,22 @@
 import { asc, eq } from 'drizzle-orm';
 import { db } from './db/index.ts';
-import { meetingOverrides, meetings, tasks, taskSubmissions } from './db/schema.ts';
+import { meetingOverrides, meetings } from './db/schema.ts';
+import { resolveEffectiveMeetingStatus } from './meeting-status.ts';
 
 export function computeUnlockedMeetingIds(
-	orderedMeetings: { id: number; meetingNumber: number }[],
-	allTasks: { id: number; meetingId: number }[],
-	submissions: { taskId: number; status: string }[],
+	orderedMeetings: {
+		id: number;
+		meetingNumber: number;
+		status: 'upcoming' | 'active' | 'completed';
+	}[],
+	_allTasks: { id: number; meetingId: number }[],
+	_submissions: { taskId: number; status: string }[],
 	overrideMeetingIds: Set<number>
 ): Set<number> {
 	const unlocked = new Set<number>();
-	const sorted = [...orderedMeetings].sort((a, b) => a.meetingNumber - b.meetingNumber);
-	const statusByTask = new Map(submissions.map((s) => [s.taskId, s.status]));
 
-	for (let i = 0; i < sorted.length; i++) {
-		const m = sorted[i];
-		if (i === 0 || overrideMeetingIds.has(m.id)) {
-			unlocked.add(m.id);
-			continue;
-		}
-		const prevMeeting = sorted[i - 1];
-		const prevUnlocked = unlocked.has(prevMeeting.id);
-		const prevTasks = allTasks.filter((t) => t.meetingId === prevMeeting.id);
-		const allPrevCompleted =
-			prevTasks.length === 0 || prevTasks.every((t) => statusByTask.get(t.id) === 'completed');
-
-		if (prevUnlocked && allPrevCompleted) {
+	for (const m of orderedMeetings) {
+		if (m.status !== 'upcoming' || overrideMeetingIds.has(m.id)) {
 			unlocked.add(m.id);
 		}
 	}
@@ -33,26 +25,32 @@ export function computeUnlockedMeetingIds(
 }
 
 export async function getUserUnlockedMeetingIds(userId: number): Promise<Set<number>> {
-	const [allMeetings, allTasks, submissions, overrides] = await Promise.all([
+	const [allMeetings, overrides] = await Promise.all([
 		db
-			.select({ id: meetings.id, meetingNumber: meetings.meetingNumber })
+			.select({
+				id: meetings.id,
+				meetingNumber: meetings.meetingNumber,
+				scheduleText: meetings.scheduleText,
+				status: meetings.status
+			})
 			.from(meetings)
 			.orderBy(asc(meetings.meetingNumber)),
-		db.select({ id: tasks.id, meetingId: tasks.meetingId }).from(tasks),
-		db
-			.select({ taskId: taskSubmissions.taskId, status: taskSubmissions.status })
-			.from(taskSubmissions)
-			.where(eq(taskSubmissions.userId, userId)),
 		db
 			.select({ meetingId: meetingOverrides.meetingId })
 			.from(meetingOverrides)
 			.where(eq(meetingOverrides.userId, userId))
 	]);
 
+	const normalizedMeetings = allMeetings.map((m) => ({
+		id: m.id,
+		meetingNumber: m.meetingNumber,
+		status: resolveEffectiveMeetingStatus(m.scheduleText, m.status)
+	}));
+
 	return computeUnlockedMeetingIds(
-		allMeetings,
-		allTasks,
-		submissions,
+		normalizedMeetings,
+		[],
+		[],
 		new Set(overrides.map((o) => o.meetingId))
 	);
 }
