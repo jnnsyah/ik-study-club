@@ -29,6 +29,8 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
+      ORIGIN: https://study-club.nesagalearn.me
+      BODY_SIZE_LIMIT: 20M
       DATABASE_URL: postgres://studyclub:studyclub_secret@db:5432/studyclub
       APP_SECRET: ${APP_SECRET}
       UPLOAD_DIR: /app/uploads

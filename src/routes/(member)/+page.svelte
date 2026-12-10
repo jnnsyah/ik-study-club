@@ -3,7 +3,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import { slide } from 'svelte/transition';
 	import QrScannerSheet from '#lib/components/member/QrScannerSheet.svelte';
-	import { ConfirmModal, FilterPills, StatusBadge, toast, type FilterPillItem } from '#lib/components/ui';
+	import { ConfirmModal, StatusBadge, toast } from '#lib/components/ui';
 	import type { PageData } from './$types';
 
 	type Meeting = PageData['meetings'][number];
@@ -22,25 +22,6 @@
 			greetingIdx = (greetingIdx + 1) % GREETINGS.length;
 		}, 3000);
 		return () => clearInterval(timer);
-	});
-
-	let filterTab = $state<'active' | 'upcoming' | 'all'>('all');
-	$effect(() => {
-		if (data.meetings.some((m) => m.status === 'active') && filterTab === 'all') {
-			// Keep user selection once changed; initial default prefers active if present
-		}
-	});
-
-	const filterItems = $derived<FilterPillItem[]>([
-		{ value: 'active', label: 'Pertemuan Aktif' },
-		{ value: 'upcoming', label: 'Mendatang' },
-		{ value: 'all', label: `Semua (${data.meetings.length})` }
-	]);
-
-	const visibleMeetings = $derived.by(() => {
-		if (filterTab === 'active') return data.meetings.filter((m) => m.status === 'active');
-		if (filterTab === 'upcoming') return data.meetings.filter((m) => m.status === 'upcoming');
-		return data.meetings;
 	});
 
 	// Attendance state
@@ -286,29 +267,20 @@
 					</div>
 				{/if}
 
-				<!-- Mobile Filter Pills (Fixed position, never shifts with cards) -->
-				<div class="lg:hidden shrink-0">
-					<FilterPills
-						items={filterItems}
-						bind:value={filterTab}
-						class="flex-nowrap! overflow-x-auto pb-0.5 [&_button]:shrink-0"
-					/>
-				</div>
-
-				<div class="flex flex-col gap-gutter-md {visibleMeetings.length === 1 ? 'lg:my-auto' : ''}">
+				<div class="flex flex-col gap-gutter-md {data.meetings.length === 1 ? 'lg:my-auto' : ''}">
 
 				<!-- Meeting Cards -->
-				{#if visibleMeetings.length === 0}
+				{#if data.meetings.length === 0}
 					<div
 						class="rounded-lg border border-outline-variant/45 bg-surface p-8 text-center flex flex-col items-center gap-1"
 					>
 						<p class="font-title text-title-md text-on-surface">Tidak ada pertemuan</p>
 						<p class="font-body text-body-sm text-on-surface-muted">
-							Pilih tab "Semua" untuk melihat seluruh pertemuan.
+							Belum ada pertemuan yang tersedia.
 						</p>
 					</div>
 				{:else}
-					{#each visibleMeetings as meeting (meeting.id)}
+					{#each data.meetings as meeting (meeting.id)}
 						<article
 							class="rounded-lg border border-outline-variant/60 bg-surface-card/75 p-gutter-md lg:p-gutter-lg flex flex-col gap-gutter-md"
 						>
@@ -698,34 +670,6 @@
 		</div>
 	</main>
 
-	<!-- Desktop Floating Filter Dock (Centered under 2/3 Meeting Area) -->
-	<div class="hidden lg:block fixed bottom-6 inset-x-0 z-30 pointer-events-none">
-		<div class="max-w-[1200px] mx-auto px-gutter-lg">
-			<div class="grid grid-cols-12 gap-10">
-				<div class="col-span-4" aria-hidden="true"></div>
-				<div class="col-span-8 flex justify-center">
-					<nav
-						aria-label="Filter Pertemuan"
-						class="pointer-events-auto rounded-full border border-white/45 bg-surface-card/25 backdrop-blur-xl p-1.5 shadow-[0_12px_32px_-8px_rgba(11,28,48,0.12)] flex items-center gap-1"
-					>
-						{#each filterItems as item (item.value)}
-							{@const active = filterTab === item.value}
-							<button
-								type="button"
-								aria-pressed={active}
-								onclick={() => (filterTab = item.value as typeof filterTab)}
-								class="shrink-0 inline-flex items-center justify-center rounded-full px-4 py-2 font-label text-label-sm transition-colors duration-state-change cursor-pointer {active
-									? 'bg-primary text-on-primary shadow-xs'
-									: 'text-on-surface-muted hover:bg-surface-card/45 hover:text-on-surface'}"
-							>
-								{item.label}
-							</button>
-						{/each}
-					</nav>
-				</div>
-			</div>
-		</div>
-	</div>
 </div>
 
 <QrScannerSheet
